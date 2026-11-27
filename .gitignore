@@ -1,0 +1,13 @@
+# Compiled bytecode
+out/
+*.class
+
+# Local embedded database runtime files (scores are per-PC)
+data/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
