@@ -52,6 +52,7 @@ public class GamePanel extends JPanel {
     private final TetrisEngine engine;
     private final ScoreRepository scoreRepository;
     private final DemoPlayer demoPlayer;
+    private final SoundEffects soundEffects;
     private final Timer gameTimer;
     private long lastTickNanos;
     private long demoAnimElapsedMs;
@@ -67,6 +68,7 @@ public class GamePanel extends JPanel {
         this.engine = new TetrisEngine();
         this.scoreRepository = initScoreRepository();
         this.demoPlayer = new DemoPlayer();
+        this.soundEffects = new SoundEffects();
         this.demoMode = true;
         this.selectedStartStage = 1;
         this.demoAnimElapsedMs = 0L;
@@ -77,6 +79,7 @@ public class GamePanel extends JPanel {
         this.previousState = engine.getState();
 
         this.engine.setHighScoreTrackingEnabled(false);
+        this.engine.setEventListener(createSoundEventListener());
         refreshLeaderboardCache();
 
         setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
@@ -147,12 +150,89 @@ public class GamePanel extends JPanel {
         repaint();
     }
 
+    private TetrisEngine.EventListener createSoundEventListener() {
+        return new TetrisEngine.EventListener() {
+            @Override
+            public void onMove() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.MOVE);
+                }
+            }
+
+            @Override
+            public void onRotate() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.ROTATE);
+                }
+            }
+
+            @Override
+            public void onSoftDrop() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.SOFT_DROP);
+                }
+            }
+
+            @Override
+            public void onHardDrop() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.HARD_DROP);
+                }
+            }
+
+            @Override
+            public void onHold() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.HOLD);
+                }
+            }
+
+            @Override
+            public void onPieceLock() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.LOCK);
+                }
+            }
+
+            @Override
+            public void onLineClear(int linesCleared, int combo) {
+                if (!demoMode) {
+                    soundEffects.play(linesCleared >= 4
+                        ? SoundEffects.SoundType.TETRIS
+                        : SoundEffects.SoundType.LINE_CLEAR);
+                }
+            }
+
+            @Override
+            public void onStageClear(int clearedStage) {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.STAGE_CLEAR);
+                }
+            }
+
+            @Override
+            public void onAllClear() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.ALL_CLEAR);
+                }
+            }
+
+            @Override
+            public void onGameOver() {
+                if (!demoMode) {
+                    soundEffects.play(SoundEffects.SoundType.GAME_OVER);
+                }
+            }
+        };
+    }
+
     private void startNewGameFromDemo() {
         demoMode = false;
         demoPlayer.reset();
         engine.setHighScoreTrackingEnabled(true);
         refreshLeaderboardCache();
         restartGame();
+        soundEffects.play(SoundEffects.SoundType.START);
         requestFocusInWindow();
     }
 
@@ -234,10 +314,17 @@ public class GamePanel extends JPanel {
             next = (delta == 1) ? 1 : TetrisEngine.MAX_STAGE;
         }
         selectedStartStage = next;
+        soundEffects.play(SoundEffects.SoundType.MOVE);
         repaint();
     }
 
     private void handleKeyPressed(int keyCode) {
+        if (keyCode == KeyEvent.VK_M) {
+            soundEffects.toggleMute();
+            repaint();
+            return;
+        }
+
         if (demoMode) {
             if (keyCode == KeyEvent.VK_L) {
                 openLeaderboard();
@@ -391,20 +478,21 @@ public class GamePanel extends JPanel {
             { "Space", "하드 드롭" },
             { "C / Shift", "블록 보관" },
             { "L", "랭킹 보기" },
+            { "M", soundEffects.isMuted() ? "소리 끔" : "소리 켬" },
             { "P / Esc", "일시정지" },
             { "R", "재시작" }
         };
 
         g2.setFont(CONTROLS_FONT);
-        int lineY = controlsY + 50;
+        int lineY = controlsY + 46;
         for (String[] row : bindings) {
             g2.setColor(ACCENT_COLOR);
             g2.drawString(row[0], x + 14, lineY);
-            g2.setColor(TEXT_MUTED);
+            g2.setColor("M".equals(row[0]) && soundEffects.isMuted() ? new Color(0xF87171) : TEXT_MUTED);
             FontMetrics fm = g2.getFontMetrics();
             int valWidth = fm.stringWidth(row[1]);
             g2.drawString(row[1], x + SIDE_PANEL_WIDTH - 14 - valWidth, lineY);
-            lineY += 25;
+            lineY += 23;
         }
 
         // Divider and scoring reference

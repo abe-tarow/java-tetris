@@ -72,9 +72,23 @@ public class TetrisEngine {
         GAME_OVER
     }
 
+    public interface EventListener {
+        default void onMove() {}
+        default void onRotate() {}
+        default void onSoftDrop() {}
+        default void onHardDrop() {}
+        default void onHold() {}
+        default void onPieceLock() {}
+        default void onLineClear(int linesCleared, int combo) {}
+        default void onStageClear(int clearedStage) {}
+        default void onAllClear() {}
+        default void onGameOver() {}
+    }
+
     private final Random random;
     private final TetrominoType[][] board;
     private final Deque<TetrominoType> nextQueue;
+    private EventListener eventListener;
 
     private Piece currentPiece;
     private TetrominoType holdPiece;
@@ -243,6 +257,9 @@ public class TetrisEngine {
             if (!isValidPosition(candidate)) {
                 currentPiece = candidate;
                 state = GameState.GAME_OVER;
+                if (eventListener != null) {
+                    eventListener.onGameOver();
+                }
                 return;
             }
         }
@@ -308,11 +325,19 @@ public class TetrisEngine {
     }
 
     public boolean moveLeft() {
-        return tryMove(-1, 0);
+        boolean moved = tryMove(-1, 0);
+        if (moved && eventListener != null) {
+            eventListener.onMove();
+        }
+        return moved;
     }
 
     public boolean moveRight() {
-        return tryMove(1, 0);
+        boolean moved = tryMove(1, 0);
+        if (moved && eventListener != null) {
+            eventListener.onMove();
+        }
+        return moved;
     }
 
     public boolean softDrop() {
@@ -322,6 +347,9 @@ public class TetrisEngine {
         if (tryMove(0, 1)) {
             addScore(1);
             gravityAccumulatorMs = 0L;
+            if (eventListener != null) {
+                eventListener.onSoftDrop();
+            }
             return true;
         }
         return false;
@@ -339,16 +367,27 @@ public class TetrisEngine {
         if (distance > 0) {
             addScore(distance * 2);
         }
-        lockCurrentPiece();
+        if (eventListener != null) {
+            eventListener.onHardDrop();
+        }
+        lockCurrentPiece(true);
         return distance;
     }
 
     public boolean rotateClockwise() {
-        return tryRotate(1);
+        boolean rotated = tryRotate(1);
+        if (rotated && eventListener != null) {
+            eventListener.onRotate();
+        }
+        return rotated;
     }
 
     public boolean rotateCounterClockwise() {
-        return tryRotate(-1);
+        boolean rotated = tryRotate(-1);
+        if (rotated && eventListener != null) {
+            eventListener.onRotate();
+        }
+        return rotated;
     }
 
     public boolean hold() {
@@ -364,6 +403,9 @@ public class TetrisEngine {
             TetrominoType swapped = holdPiece;
             holdPiece = currentType;
             spawnPiece(swapped);
+        }
+        if (eventListener != null) {
+            eventListener.onHold();
         }
         return true;
     }
@@ -466,6 +508,10 @@ public class TetrisEngine {
     }
 
     private void lockCurrentPiece() {
+        lockCurrentPiece(false);
+    }
+
+    private void lockCurrentPiece(boolean fromHardDrop) {
         boolean allInHiddenZone = true;
         for (int[] cell : currentPiece.getCells()) {
             int col = cell[0];
@@ -480,6 +526,9 @@ public class TetrisEngine {
 
         if (allInHiddenZone) {
             state = GameState.GAME_OVER;
+            if (eventListener != null) {
+                eventListener.onGameOver();
+            }
             return;
         }
 
@@ -501,17 +550,29 @@ public class TetrisEngine {
                     addScore(lastStageClearBonus);
                     currentPiece = null;
                     state = GameState.ALL_CLEAR;
+                    if (eventListener != null) {
+                        eventListener.onAllClear();
+                    }
                 } else {
                     lastStageClearBonus = stage * 500;
                     addScore(lastStageClearBonus);
                     currentPiece = null;
                     stageClearTimerMs = STAGE_CLEAR_DELAY_MS;
                     state = GameState.STAGE_CLEAR;
+                    if (eventListener != null) {
+                        eventListener.onStageClear(stage);
+                    }
                 }
                 return;
             }
+            if (eventListener != null) {
+                eventListener.onLineClear(cleared, combo);
+            }
         } else {
             combo = -1;
+            if (!fromHardDrop && eventListener != null) {
+                eventListener.onPieceLock();
+            }
         }
 
         holdUsedThisTurn = false;
@@ -682,6 +743,10 @@ public class TetrisEngine {
 
     public void setHighScoreTrackingEnabled(boolean enabled) {
         this.highScoreTrackingEnabled = enabled;
+    }
+
+    public void setEventListener(EventListener eventListener) {
+        this.eventListener = eventListener;
     }
 
     public int getLinesCleared() {
